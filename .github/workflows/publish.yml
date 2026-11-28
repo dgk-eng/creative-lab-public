@@ -1,0 +1,39 @@
+name: Publish APK
+
+# An APK pushed to a branch named drop/<tag> becomes the GitHub Release <tag>.
+# The branch is deleted afterwards, so main never holds a binary.
+on:
+  push:
+    branches: ['drop/**']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the drop
+        id: drop
+        run: |
+          tag="${GITHUB_REF_NAME#drop/}"
+          file="$(ls *.apk | head -1)"
+          title="$(cat TITLE.txt 2>/dev/null || echo "$tag")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+          ls -la
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.drop.outputs.tag }}
+          target_commitish: main
+          name: ${{ steps.drop.outputs.title }}
+          body_path: NOTES.md
+          files: ${{ steps.drop.outputs.file }}
+          make_latest: true
+      - name: Remove the drop branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/${{ github.ref_name }}"
